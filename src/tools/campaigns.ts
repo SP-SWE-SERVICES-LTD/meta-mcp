@@ -8,6 +8,10 @@ import {
   ListAdSetsSchema,
   CreateAdSetSchema,
 } from "../types/mcp-tools";
+import {
+  enforceMutationGuard,
+  writeMutationAuditLog,
+} from "../utils/mutation-security.js";
 
 export function setupCampaignTools(
   server: McpServer,
@@ -101,8 +105,21 @@ export function registerCampaignTools(
       bid_strategy,
       bid_cap,
       budget_optimization,
+      confirm,
+      dry_run,
     }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "create_campaign",
+          confirm,
+          dryRun: dry_run,
+          target: account_id,
+          payload: { account_id, name, objective, status, daily_budget, lifetime_budget },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         if (daily_budget && lifetime_budget) {
           return {
             content: [
@@ -136,6 +153,12 @@ export function registerCampaignTools(
           account_id,
           campaignData
         );
+        writeMutationAuditLog({
+          toolName: "create_campaign",
+          status: "success",
+          target: result.id,
+          payload: { account_id, name, objective, status: campaignData.status },
+        });
 
         const response = {
           success: true,
@@ -159,6 +182,13 @@ export function registerCampaignTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "create_campaign",
+          status: "failed",
+          target: account_id,
+          payload: { account_id, name, objective },
+          error,
+        });
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error occurred";
         return {
@@ -187,8 +217,29 @@ export function registerCampaignTools(
       lifetime_budget,
       start_time,
       stop_time,
+      confirm,
+      dry_run,
     }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "update_campaign",
+          confirm,
+          dryRun: dry_run,
+          target: campaign_id,
+          payload: {
+            campaign_id,
+            name,
+            status,
+            daily_budget,
+            lifetime_budget,
+            start_time,
+            stop_time,
+          },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         const updates: Record<string, string | number> = {};
 
         if (name) updates.name = name;
@@ -211,6 +262,12 @@ export function registerCampaignTools(
         }
 
         await metaClient.updateCampaign(campaign_id, updates);
+        writeMutationAuditLog({
+          toolName: "update_campaign",
+          status: "success",
+          target: campaign_id,
+          payload: updates,
+        });
 
         const response = {
           success: true,
@@ -228,6 +285,13 @@ export function registerCampaignTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "update_campaign",
+          status: "failed",
+          target: campaign_id,
+          payload: { name, status, daily_budget, lifetime_budget, start_time, stop_time },
+          error,
+        });
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error occurred";
         return {
@@ -248,9 +312,26 @@ export function registerCampaignTools(
     "pause_campaign",
     "Instantly pause a campaign to stop ad delivery and spending. Use for emergency stops, budget control, or temporary suspensions. Requires the campaign ID.",
     DeleteCampaignSchema.shape,
-    async ({ campaign_id }) => {
+    async ({ campaign_id, confirm, dry_run }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "pause_campaign",
+          confirm,
+          dryRun: dry_run,
+          target: campaign_id,
+          payload: { status: "PAUSED" },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         await metaClient.updateCampaign(campaign_id, { status: "PAUSED" });
+        writeMutationAuditLog({
+          toolName: "pause_campaign",
+          status: "success",
+          target: campaign_id,
+          payload: { status: "PAUSED" },
+        });
 
         const response = {
           success: true,
@@ -268,6 +349,13 @@ export function registerCampaignTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "pause_campaign",
+          status: "failed",
+          target: campaign_id,
+          payload: { status: "PAUSED" },
+          error,
+        });
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error occurred";
         return {
@@ -288,9 +376,26 @@ export function registerCampaignTools(
     "resume_campaign",
     "Reactivate a previously paused campaign to resume ad delivery and spending. Requires the campaign ID.",
     DeleteCampaignSchema.shape,
-    async ({ campaign_id }) => {
+    async ({ campaign_id, confirm, dry_run }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "resume_campaign",
+          confirm,
+          dryRun: dry_run,
+          target: campaign_id,
+          payload: { status: "ACTIVE" },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         await metaClient.updateCampaign(campaign_id, { status: "ACTIVE" });
+        writeMutationAuditLog({
+          toolName: "resume_campaign",
+          status: "success",
+          target: campaign_id,
+          payload: { status: "ACTIVE" },
+        });
 
         const response = {
           success: true,
@@ -308,6 +413,13 @@ export function registerCampaignTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "resume_campaign",
+          status: "failed",
+          target: campaign_id,
+          payload: { status: "ACTIVE" },
+          error,
+        });
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error occurred";
         return {
@@ -328,9 +440,26 @@ export function registerCampaignTools(
     "delete_campaign",
     "Permanently delete a campaign and all its associated ad sets and ads. This action cannot be undone. Requires the campaign ID.",
     DeleteCampaignSchema.shape,
-    async ({ campaign_id }) => {
+    async ({ campaign_id, confirm, dry_run }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "delete_campaign",
+          confirm,
+          dryRun: dry_run,
+          target: campaign_id,
+          payload: { campaign_id },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         await metaClient.deleteCampaign(campaign_id);
+        writeMutationAuditLog({
+          toolName: "delete_campaign",
+          status: "success",
+          target: campaign_id,
+          payload: { campaign_id },
+        });
 
         const response = {
           success: true,
@@ -347,6 +476,13 @@ export function registerCampaignTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "delete_campaign",
+          status: "failed",
+          target: campaign_id,
+          payload: { campaign_id },
+          error,
+        });
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error occurred";
         return {
@@ -591,8 +727,28 @@ export function registerCampaignTools(
       configured_status,
       optimization_sub_event,
       recurring_budget_semantics,
+      confirm,
+      dry_run,
     }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "create_ad_set_enhanced",
+          confirm,
+          dryRun: dry_run,
+          target: campaign_id,
+          payload: {
+            campaign_id,
+            name,
+            optimization_goal,
+            billing_event,
+            daily_budget,
+            lifetime_budget,
+          },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         if (daily_budget && lifetime_budget) {
           return {
             content: [
@@ -874,6 +1030,12 @@ export function registerCampaignTools(
         console.error("Campaign objective:", campaign.objective);
 
         const result = await metaClient.createAdSet(campaign_id, adSetData);
+        writeMutationAuditLog({
+          toolName: "create_ad_set_enhanced",
+          status: "success",
+          target: result.id,
+          payload: { campaign_id, name, optimization_goal, billing_event },
+        });
 
         const response = {
           success: true,
@@ -898,6 +1060,13 @@ export function registerCampaignTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "create_ad_set_enhanced",
+          status: "failed",
+          target: campaign_id,
+          payload: { campaign_id, name, optimization_goal, billing_event },
+          error,
+        });
         // Enhanced error handling for Meta API errors
         console.error("=== AD SET CREATION TOOL ERROR ===");
         console.error("Error object:", error);

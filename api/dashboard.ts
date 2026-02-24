@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
-import { UserAuthManager } from "../src/utils/user-auth.js";
+import { authenticateRequest } from "../src/utils/request-auth.js";
+import { logError } from "../src/utils/security-log.js";
 
 export default async function handler(
   req: NextApiRequest,
@@ -10,42 +11,11 @@ export default async function handler(
   }
 
   try {
-    // Check authentication from cookie or query param
-    const cookies = req.headers.cookie || "";
-    const sessionToken =
-      cookies
-        .split(";")
-        .find((c) => c.trim().startsWith("session_token="))
-        ?.split("=")[1] || (req.query.token as string);
-
-    console.log("Dashboard auth check:", {
-      hasCookies: !!cookies,
-      cookies,
-      hasQueryToken: !!req.query.token,
-      queryToken: req.query.token
-        ? (req.query.token as string).substring(0, 20) + "..."
-        : null,
-      hasSessionToken: !!sessionToken,
-      sessionTokenSource: sessionToken
-        ? cookies.includes("session_token=")
-          ? "cookie"
-          : "query"
-        : "none",
+    // Authenticate using HttpOnly session cookie (Authorization header fallback is handled centrally).
+    const user = await authenticateRequest({
+      authorization: req.headers.authorization,
+      cookie: req.headers.cookie,
     });
-
-    if (!sessionToken) {
-      console.log("No session token found, redirecting to homepage");
-      return res.redirect(302, "/api");
-    }
-
-    // Verify session token
-    const decoded = await UserAuthManager.verifySessionToken(sessionToken);
-    if (!decoded) {
-      return res.redirect(302, "/api");
-    }
-
-    // Get user session
-    const user = await UserAuthManager.getUserSession(decoded.userId);
     if (!user) {
       return res.redirect(302, "/api");
     }
@@ -373,11 +343,7 @@ export default async function handler(
                     ${mcpEndpoint}
                     <button class="copy-btn" onclick="copyEndpoint()">Copy</button>
                 </div>
-                <p><strong>Authentication:</strong> Bearer Token Required</p>
-                <p><strong>Your Token:</strong> <code>${sessionToken.substring(
-                  0,
-                  20
-                )}...</code></p>
+                <p><strong>Authentication:</strong> Send an Authorization header (recommended for non-browser clients)</p>
             </div>
 
             <div class="card">
@@ -396,7 +362,7 @@ export default async function handler(
         "Authorization:\${META_AUTH_HEADER}"
       ],
       "env": {
-        "META_AUTH_HEADER": "Bearer ${sessionToken}"
+        "META_AUTH_HEADER": "Bearer REPLACE_WITH_YOUR_TOKEN"
       }
     }
   }
@@ -421,16 +387,13 @@ export default async function handler(
                 </li>
                 <li class="step">
                     <h3>Stay Secure</h3>
-                    <p>Your session token provides access to your Meta account. Keep it secure and log out when you're done. You can always re-authenticate if needed.</p>
+                    <p>Your web session is stored in a secure HttpOnly cookie. For API clients, provision and store bearer credentials in your own secret manager.</p>
                 </li>
             </ol>
         </div>
     </div>
 
     <script>
-        // Store session token for client-side auth checks
-        localStorage.setItem('sessionToken', '${sessionToken}');
-
         function copyEndpoint() {
             navigator.clipboard.writeText('${mcpEndpoint}').then(() => {
                 const btn = document.querySelector('.copy-btn');
@@ -455,7 +418,7 @@ export default async function handler(
         "Authorization:\\\${META_AUTH_HEADER}"
       ],
       "env": {
-        "META_AUTH_HEADER": "Bearer ${sessionToken}"
+        "META_AUTH_HEADER": "Bearer REPLACE_WITH_YOUR_TOKEN"
       }
     }
   }
@@ -474,11 +437,7 @@ export default async function handler(
             try {
                 await fetch('/api/auth/logout', {
                     method: 'POST',
-                    headers: {
-                        'Authorization': 'Bearer ${sessionToken}'
-                    }
                 });
-                localStorage.removeItem('sessionToken');
                 window.location.href = '/api';
             } catch (error) {
                 alert('Logout failed: ' + error.message);
@@ -492,7 +451,7 @@ export default async function handler(
     res.setHeader("Content-Type", "text/html");
     res.status(200).send(html);
   } catch (error) {
-    console.error("Dashboard error:", error);
+    logError("Dashboard error", { error });
     res.redirect(302, "/api");
   }
 }

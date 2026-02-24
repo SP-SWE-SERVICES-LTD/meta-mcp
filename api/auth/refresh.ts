@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { UserAuthManager } from '../../src/utils/user-auth.js';
+import { authenticateRequest } from '../../src/utils/request-auth.js';
+import { logError } from '../../src/utils/security-log.js';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -7,9 +9,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    // Authenticate user
-    const authHeader = req.headers.authorization;
-    const user = await UserAuthManager.authenticateUser(authHeader);
+    const user = await authenticateRequest({
+      authorization: req.headers.authorization,
+      cookie: req.headers.cookie,
+    });
 
     if (!user) {
       return res.status(401).json({
@@ -43,7 +46,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     });
   } catch (error) {
-    console.error('Token refresh error:', error);
+    logError('Token refresh error', { error });
     res.status(500).json({
       success: false,
       error: 'Failed to refresh tokens',

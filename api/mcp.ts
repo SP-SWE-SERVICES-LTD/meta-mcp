@@ -2,6 +2,10 @@ import { createMcpHandler } from "@vercel/mcp-adapter";
 import { z } from "zod";
 import { MetaApiClient } from "../src/meta-client.js";
 import { UserAuthManager } from "../src/utils/user-auth.js";
+import {
+  enforceMutationGuard,
+  writeMutationAuditLog,
+} from "../src/utils/mutation-security.js";
 
 // Create a wrapper to handle authentication at the request level
 const handler = async (req: Request) => {
@@ -405,6 +409,14 @@ const handler = async (req: Request) => {
             .number()
             .optional()
             .describe("Lifetime budget in cents"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
         async ({
           account_id,
@@ -414,8 +426,21 @@ const handler = async (req: Request) => {
           budget_optimization,
           daily_budget,
           lifetime_budget,
+          confirm,
+          dry_run,
         }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "create_campaign",
+              confirm,
+              dryRun: dry_run,
+              target: account_id,
+              payload: { account_id, name, objective, status, daily_budget, lifetime_budget },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -444,6 +469,13 @@ const handler = async (req: Request) => {
               account_id,
               campaignData
             );
+            writeMutationAuditLog({
+              toolName: "create_campaign",
+              status: "success",
+              userId: user.userId,
+              target: campaign.id,
+              payload: { account_id, name, objective, status: campaignData.status },
+            });
 
             return {
               content: [
@@ -454,6 +486,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "create_campaign",
+              status: "failed",
+              target: account_id,
+              payload: { account_id, name, objective },
+              error,
+            });
             return {
               content: [
                 {
@@ -486,6 +525,14 @@ const handler = async (req: Request) => {
             .number()
             .optional()
             .describe("Lifetime budget in cents"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
         async ({
           campaign_id,
@@ -493,8 +540,21 @@ const handler = async (req: Request) => {
           status,
           daily_budget,
           lifetime_budget,
+          confirm,
+          dry_run,
         }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "update_campaign",
+              confirm,
+              dryRun: dry_run,
+              target: campaign_id,
+              payload: { campaign_id, name, status, daily_budget, lifetime_budget },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -517,6 +577,13 @@ const handler = async (req: Request) => {
               campaign_id,
               updates
             );
+            writeMutationAuditLog({
+              toolName: "update_campaign",
+              status: "success",
+              userId: user.userId,
+              target: campaign_id,
+              payload: updates,
+            });
 
             return {
               content: [
@@ -527,6 +594,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "update_campaign",
+              status: "failed",
+              target: campaign_id,
+              payload: { campaign_id, name, status, daily_budget, lifetime_budget },
+              error,
+            });
             return {
               content: [
                 {
@@ -549,9 +623,28 @@ const handler = async (req: Request) => {
         "Pause a campaign",
         {
           campaign_id: z.string().describe("Campaign ID to pause"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
-        async ({ campaign_id }) => {
+        async ({ campaign_id, confirm, dry_run }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "pause_campaign",
+              confirm,
+              dryRun: dry_run,
+              target: campaign_id,
+              payload: { campaign_id, status: "PAUSED" },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -565,6 +658,13 @@ const handler = async (req: Request) => {
             await auth.refreshTokenIfNeeded();
 
             await metaClient.updateCampaign(campaign_id, { status: "PAUSED" });
+            writeMutationAuditLog({
+              toolName: "pause_campaign",
+              status: "success",
+              userId: user.userId,
+              target: campaign_id,
+              payload: { status: "PAUSED" },
+            });
 
             return {
               content: [
@@ -579,6 +679,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "pause_campaign",
+              status: "failed",
+              target: campaign_id,
+              payload: { status: "PAUSED" },
+              error,
+            });
             return {
               content: [
                 {
@@ -601,9 +708,28 @@ const handler = async (req: Request) => {
         "Resume/activate a paused campaign",
         {
           campaign_id: z.string().describe("Campaign ID to resume"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
-        async ({ campaign_id }) => {
+        async ({ campaign_id, confirm, dry_run }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "resume_campaign",
+              confirm,
+              dryRun: dry_run,
+              target: campaign_id,
+              payload: { campaign_id, status: "ACTIVE" },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -617,6 +743,13 @@ const handler = async (req: Request) => {
             await auth.refreshTokenIfNeeded();
 
             await metaClient.updateCampaign(campaign_id, { status: "ACTIVE" });
+            writeMutationAuditLog({
+              toolName: "resume_campaign",
+              status: "success",
+              userId: user.userId,
+              target: campaign_id,
+              payload: { status: "ACTIVE" },
+            });
 
             return {
               content: [
@@ -631,6 +764,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "resume_campaign",
+              status: "failed",
+              target: campaign_id,
+              payload: { status: "ACTIVE" },
+              error,
+            });
             return {
               content: [
                 {
@@ -739,6 +879,14 @@ const handler = async (req: Request) => {
             .array(z.string())
             .optional()
             .describe("Custom audience IDs"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
         async ({
           campaign_id,
@@ -756,8 +904,28 @@ const handler = async (req: Request) => {
           interests,
           behaviors,
           custom_audiences,
+          confirm,
+          dry_run,
         }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "create_ad_set",
+              confirm,
+              dryRun: dry_run,
+              target: campaign_id,
+              payload: {
+                campaign_id,
+                name,
+                optimization_goal,
+                billing_event,
+                daily_budget,
+                lifetime_budget,
+              },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -839,6 +1007,13 @@ const handler = async (req: Request) => {
             );
 
             const adSet = await metaClient.createAdSet(campaign_id, adSetData);
+            writeMutationAuditLog({
+              toolName: "create_ad_set",
+              status: "success",
+              userId: user.userId,
+              target: adSet.id,
+              payload: { campaign_id, name, optimization_goal, billing_event },
+            });
 
             return {
               content: [
@@ -858,6 +1033,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "create_ad_set",
+              status: "failed",
+              target: campaign_id,
+              payload: { campaign_id, name, optimization_goal, billing_event },
+              error,
+            });
             console.error("❌ Ad set creation failed:", error);
             return {
               content: [
@@ -970,9 +1152,28 @@ const handler = async (req: Request) => {
           name: z.string().describe("Ad name"),
           creative_id: z.string().describe("The ad creative ID to use"),
           status: z.enum(["ACTIVE", "PAUSED"]).optional().describe("Ad status"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
-        async ({ ad_set_id, name, creative_id, status }) => {
+        async ({ ad_set_id, name, creative_id, status, confirm, dry_run }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "create_ad",
+              confirm,
+              dryRun: dry_run,
+              target: ad_set_id,
+              payload: { ad_set_id, name, creative_id, status },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -993,6 +1194,13 @@ const handler = async (req: Request) => {
             };
 
             const ad = await metaClient.createAd(ad_set_id, adData);
+            writeMutationAuditLog({
+              toolName: "create_ad",
+              status: "success",
+              userId: user.userId,
+              target: ad.id,
+              payload: { ad_set_id, name, creative_id, status: adData.status },
+            });
 
             return {
               content: [
@@ -1003,6 +1211,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "create_ad",
+              status: "failed",
+              target: ad_set_id,
+              payload: { ad_set_id, name, creative_id, status },
+              error,
+            });
             return {
               content: [
                 {
@@ -1337,9 +1552,28 @@ const handler = async (req: Request) => {
               "FOX",
             ])
             .describe("Audience subtype"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
-        async ({ account_id, name, description, subtype }) => {
+        async ({ account_id, name, description, subtype, confirm, dry_run }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "create_custom_audience",
+              confirm,
+              dryRun: dry_run,
+              target: account_id,
+              payload: { account_id, name, subtype },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -1357,6 +1591,13 @@ const handler = async (req: Request) => {
               description,
               subtype,
             });
+            writeMutationAuditLog({
+              toolName: "create_custom_audience",
+              status: "success",
+              userId: user.userId,
+              target: audience.id,
+              payload: { account_id, name, subtype },
+            });
 
             return {
               content: [
@@ -1367,6 +1608,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "create_custom_audience",
+              status: "failed",
+              target: account_id,
+              payload: { account_id, name, subtype },
+              error,
+            });
             return {
               content: [
                 {
@@ -1396,6 +1644,14 @@ const handler = async (req: Request) => {
             .number()
             .describe("Percentage of population to target (1-10)"),
           description: z.string().optional().describe("Audience description"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
         async ({
           account_id,
@@ -1404,8 +1660,21 @@ const handler = async (req: Request) => {
           country,
           ratio,
           description,
+          confirm,
+          dry_run,
         }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "create_lookalike_audience",
+              confirm,
+              dryRun: dry_run,
+              target: account_id,
+              payload: { account_id, name, origin_audience_id, country, ratio },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -1428,6 +1697,13 @@ const handler = async (req: Request) => {
                 description,
               }
             );
+            writeMutationAuditLog({
+              toolName: "create_lookalike_audience",
+              status: "success",
+              userId: user.userId,
+              target: audience.id,
+              payload: { account_id, origin_audience_id, country, ratio },
+            });
 
             return {
               content: [
@@ -1438,6 +1714,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "create_lookalike_audience",
+              status: "failed",
+              target: account_id,
+              payload: { account_id, origin_audience_id, country, ratio },
+              error,
+            });
             return {
               content: [
                 {
@@ -1605,6 +1888,14 @@ const handler = async (req: Request) => {
             .string()
             .optional()
             .describe("Instagram account ID (if posting to Instagram)"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
         async ({
           account_id,
@@ -1618,8 +1909,21 @@ const handler = async (req: Request) => {
           headline,
           description,
           instagram_actor_id,
+          confirm,
+          dry_run,
         }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "create_ad_creative",
+              confirm,
+              dryRun: dry_run,
+              target: account_id,
+              payload: { account_id, name, page_id, picture, image_hash, link_url },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -1717,6 +2021,13 @@ const handler = async (req: Request) => {
               account_id,
               creativeData
             );
+            writeMutationAuditLog({
+              toolName: "create_ad_creative",
+              status: "success",
+              userId: user.userId,
+              target: creative.id,
+              payload: { account_id, name, page_id },
+            });
 
             const imageMethod = image_hash
               ? "image_hash (recommended)"
@@ -1759,6 +2070,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "create_ad_creative",
+              status: "failed",
+              target: account_id,
+              payload: { account_id, name, page_id },
+              error,
+            });
             console.error("❌ Ad creative creation failed:", error);
             return {
               content: [
@@ -2098,9 +2416,28 @@ const handler = async (req: Request) => {
             .string()
             .optional()
             .describe("Optional custom name for the uploaded image"),
+          confirm: z
+            .boolean()
+            .optional()
+            .describe("Set to true to confirm this mutating operation"),
+          dry_run: z
+            .boolean()
+            .optional()
+            .describe("If true, validate and preview changes without executing"),
         },
-        async ({ account_id, image_url, image_name }) => {
+        async ({ account_id, image_url, image_name, confirm, dry_run }) => {
           try {
+            const guard = enforceMutationGuard({
+              toolName: "upload_image_from_url",
+              confirm,
+              dryRun: dry_run,
+              target: account_id,
+              payload: { account_id, image_url, image_name },
+            });
+            if (guard.response) {
+              return guard.response;
+            }
+
             if (!authHeader) throw new Error("Authentication required");
             const user = await UserAuthManager.authenticateUser(authHeader);
             if (!user) throw new Error("Invalid authentication token");
@@ -2132,6 +2469,13 @@ const handler = async (req: Request) => {
               image_url,
               image_name
             );
+            writeMutationAuditLog({
+              toolName: "upload_image_from_url",
+              status: "success",
+              userId: user.userId,
+              target: account_id,
+              payload: { account_id, image_name },
+            });
 
             const response = {
               success: true,
@@ -2175,6 +2519,13 @@ const handler = async (req: Request) => {
               ],
             };
           } catch (error) {
+            writeMutationAuditLog({
+              toolName: "upload_image_from_url",
+              status: "failed",
+              target: account_id,
+              payload: { account_id, image_name },
+              error,
+            });
             return {
               content: [
                 {
@@ -2377,7 +2728,7 @@ const handler = async (req: Request) => {
       // Vercel adapter configuration
       basePath: "/api",
       maxDuration: 60,
-      verboseLogs: true,
+      verboseLogs: process.env.MCP_VERBOSE_LOGS === "true",
     }
   )(req);
 };

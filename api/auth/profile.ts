@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { UserAuthManager } from '../../src/utils/user-auth.js';
+import { authenticateRequest } from '../../src/utils/request-auth.js';
+import { logError } from '../../src/utils/security-log.js';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -7,9 +9,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    // Authenticate user
-    const authHeader = req.headers.authorization;
-    const user = await UserAuthManager.authenticateUser(authHeader);
+    const user = await authenticateRequest({
+      authorization: req.headers.authorization,
+      cookie: req.headers.cookie,
+    });
 
     if (!user) {
       return res.status(401).json({
@@ -20,6 +23,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // Return user profile
+    const userTokens = await UserAuthManager.getUserTokens(user.userId);
     res.status(200).json({
       success: true,
       user: {
@@ -32,13 +36,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       },
       mcpEndpoint: `https://${req.headers.host}/api/mcp`,
       tokenStatus: {
-        hasToken: !!user.accessToken,
-        expiration: user.tokenExpiration,
+        hasToken: !!userTokens?.accessToken,
+        expiration: user.tokenExpiration ?? null,
         isExpired: user.tokenExpiration ? new Date() > user.tokenExpiration : false,
       }
     });
   } catch (error) {
-    console.error('Profile error:', error);
+    logError('Profile error', { error });
     res.status(500).json({
       success: false,
       error: 'Failed to get profile',

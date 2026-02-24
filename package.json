@@ -11,7 +11,7 @@
     "build": "tsc",
     "dev": "tsx src/index.ts",
     "dev:vercel": "vercel dev",
-    "test": "jest",
+    "test": "tsx --test __tests__/*.test.ts",
     "test:tools": "tsx test-tools.js",
     "list:tools": "tsx list-tools.js",
     "test:api": "tsx test-api.js",

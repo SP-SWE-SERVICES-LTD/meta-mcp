@@ -1,6 +1,12 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { AuthManager } from './auth.js';
 import type { MetaApiConfig } from '../types/meta-api.js';
+import {
+  assertTokenEncryptionConfiguredForProduction,
+  maybeDecryptToken,
+  maybeEncryptToken,
+} from './token-protection.js';
+import { logError, logWarn } from './security-log.js';
 
 // Storage interface
 interface StorageAdapter {
@@ -133,7 +139,7 @@ export interface UserSession {
   email: string;
   name: string;
   metaUserId: string;
-  accessToken: string;
+  accessToken?: string;
   refreshToken?: string;
   tokenExpiration?: Date;
   createdAt: Date;
@@ -149,11 +155,32 @@ export interface UserTokenData {
 }
 
 export class UserAuthManager {
-  private static JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
   private static JWT_EXPIRY = '7d'; // 7 days
   private static SESSION_PREFIX = 'user_session:';
   private static TOKEN_PREFIX = 'user_tokens:';
   private static storage: StorageAdapter | null = null;
+
+  private static getJwtSecret(): string {
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) {
+      throw new Error('JWT_SECRET must be configured. Refusing to start with an insecure default.');
+    }
+
+    const weakSecretValues = new Set([
+      'your-secret-key-change-in-production',
+      'secret',
+      'changeme',
+      'password',
+    ]);
+
+    if (jwtSecret.length < 32 || weakSecretValues.has(jwtSecret.toLowerCase())) {
+      throw new Error(
+        'JWT_SECRET is too weak. Use at least 32 random characters for production security.'
+      );
+    }
+
+    return jwtSecret;
+  }
 
   /**
    * Get storage adapter instance
@@ -169,7 +196,7 @@ export class UserAuthManager {
    * Create a JWT session token for a user
    */
   static async createSessionToken(userId: string): Promise<string> {
-    const secret = new TextEncoder().encode(this.JWT_SECRET);
+    const secret = new TextEncoder().encode(this.getJwtSecret());
     
     const jwt = await new SignJWT({ userId })
       .setProtectedHeader({ alg: 'HS256' })
@@ -185,7 +212,7 @@ export class UserAuthManager {
    */
   static async verifySessionToken(token: string): Promise<{ userId: string } | null> {
     try {
-      const secret = new TextEncoder().encode(this.JWT_SECRET);
+      const secret = new TextEncoder().encode(this.getJwtSecret());
       const { payload } = await jwtVerify(token, secret);
       
       if (typeof payload.userId === 'string') {
@@ -193,7 +220,7 @@ export class UserAuthManager {
       }
       return null;
     } catch (error) {
-      console.error('JWT verification failed:', error);
+      logWarn('JWT verification failed');
       return null;
     }
   }
@@ -204,7 +231,12 @@ export class UserAuthManager {
   static async storeUserSession(session: UserSession): Promise<void> {
     const storage = this.getStorage();
     const key = `${this.SESSION_PREFIX}${session.userId}`;
-    await storage.set(key, session, { ex: 7 * 24 * 60 * 60 }); // 7 days expiry
+    const sessionToPersist: UserSession = {
+      ...session,
+      accessToken: undefined,
+      refreshToken: undefined,
+    };
+    await storage.set(key, sessionToPersist, { ex: 7 * 24 * 60 * 60 }); // 7 days expiry
   }
 
   /**
@@ -228,10 +260,15 @@ export class UserAuthManager {
    * Store user Meta tokens securely
    */
   static async storeUserTokens(userId: string, tokens: UserTokenData): Promise<void> {
+    assertTokenEncryptionConfiguredForProduction();
     const storage = this.getStorage();
     const key = `${this.TOKEN_PREFIX}${userId}`;
     const tokenData = {
       ...tokens,
+      accessToken: maybeEncryptToken(tokens.accessToken),
+      refreshToken: tokens.refreshToken
+        ? maybeEncryptToken(tokens.refreshToken)
+        : undefined,
       updatedAt: new Date().toISOString(),
     };
     await storage.set(key, tokenData, { ex: 60 * 24 * 60 * 60 }); // 60 days expiry
@@ -243,7 +280,18 @@ export class UserAuthManager {
   static async getUserTokens(userId: string): Promise<UserTokenData | null> {
     const storage = this.getStorage();
     const key = `${this.TOKEN_PREFIX}${userId}`;
-    return await storage.get<UserTokenData>(key);
+    const tokenData = await storage.get<UserTokenData>(key);
+    if (!tokenData) {
+      return null;
+    }
+
+    return {
+      ...tokenData,
+      accessToken: maybeDecryptToken(tokenData.accessToken),
+      refreshToken: tokenData.refreshToken
+        ? maybeDecryptToken(tokenData.refreshToken)
+        : undefined,
+    };
   }
 
   /**
@@ -399,7 +447,12 @@ export class UserAuthManager {
     email: string;
   }> {
     const response = await fetch(
-      `https://graph.facebook.com/v23.0/me?fields=id,name,email&access_token=${accessToken}`
+      `https://graph.facebook.com/v23.0/me?fields=id,name,email`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }
     );
 
     if (!response.ok) {
@@ -431,7 +484,7 @@ export class UserAuthManager {
       
       return true;
     } catch (error) {
-      console.error('Token refresh failed for user:', userId, error);
+      logError('Token refresh failed for user', { userId, error });
       return false;
     }
   }

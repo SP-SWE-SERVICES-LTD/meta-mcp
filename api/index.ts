@@ -283,9 +283,7 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
         async function checkAuth() {
             try {
                 const response = await fetch('/api/auth/profile', {
-                    headers: {
-                        'Authorization': 'Bearer ' + localStorage.getItem('sessionToken')
-                    }
+                    credentials: 'include'
                 });
 
                 if (response.ok) {
