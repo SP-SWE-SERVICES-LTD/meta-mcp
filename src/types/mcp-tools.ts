@@ -82,6 +82,14 @@ export const CreateCampaignSchema = z.object({
     .boolean()
     .optional()
     .describe("Enable campaign budget optimization across ad sets"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview changes without executing"),
 });
 
 export const UpdateCampaignSchema = z.object({
@@ -109,10 +117,26 @@ export const UpdateCampaignSchema = z.object({
     .string()
     .optional()
     .describe("New campaign stop time (ISO 8601 format)"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview changes without executing"),
 });
 
 export const DeleteCampaignSchema = z.object({
   campaign_id: z.string().describe("Campaign ID to delete"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview deletion without executing"),
 });
 
 // Ad Set Management Schemas
@@ -338,6 +362,14 @@ export const CreateAdSetSchema = z.object({
     .enum(["ACTIVE", "PAUSED"])
     .default("PAUSED")
     .describe("Initial ad set status"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview changes without executing"),
 });
 
 // Analytics Schemas
@@ -515,6 +547,14 @@ export const CreateCustomAudienceSchema = z.object({
     .any()
     .optional()
     .describe("Rule definition for the audience (depends on subtype)"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview changes without executing"),
 });
 
 export const CreateLookalikeAudienceSchema = z.object({
@@ -528,6 +568,14 @@ export const CreateLookalikeAudienceSchema = z.object({
     .max(0.2)
     .describe("Ratio of the population to target (0.01 = 1%, 0.2 = 20%)"),
   description: z.string().optional().describe("Lookalike audience description"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview changes without executing"),
 });
 
 export const EstimateAudienceSizeSchema = z.object({
@@ -776,6 +824,14 @@ export const CreateAdCreativeSchema = z.object({
     .string()
     .optional()
     .describe("Caption text (typically domain name)"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview changes without executing"),
 });
 
 export const PreviewAdSchema = z.object({
@@ -957,6 +1013,14 @@ export const UploadImageFromUrlSchema = z.object({
     .string()
     .optional()
     .describe("Optional custom name for the uploaded image"),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Set to true to confirm this mutating operation"),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe("If true, validate and preview changes without executing"),
 });
 
 // Type exports for runtime use

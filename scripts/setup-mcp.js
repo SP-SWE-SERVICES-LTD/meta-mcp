@@ -5,6 +5,13 @@ import path from "path";
 import os from "os";
 import { execSync } from "child_process";
 import readline from "readline";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const packageJsonPath = path.join(__dirname, "..", "package.json");
+const packageVersion = JSON.parse(fs.readFileSync(packageJsonPath, "utf8")).version;
+const pinnedPackageName = `meta-ads-mcp@${packageVersion}`;
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -79,9 +86,11 @@ function checkNpmVersion() {
 async function testMetaToken(token) {
   try {
     console.log("🔍 Testing Meta API token...");
-    const response = await fetch(
-      `https://graph.facebook.com/v23.0/me?access_token=${encodeURIComponent(token)}`
-    );
+    const response = await fetch(`https://graph.facebook.com/v23.0/me`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
     const result = await response.json();
 
     if (!response.ok || result.error) {
@@ -213,8 +222,10 @@ async function main() {
   } else {
     // NPM global installation
     try {
-      console.log("📦 Installing meta-ads-mcp globally...");
-      execSync("npm install -g meta-ads-mcp", { stdio: "inherit" });
+      console.log(`📦 Installing pinned package globally: ${pinnedPackageName}`);
+      execSync(`npm install -g --ignore-scripts ${pinnedPackageName}`, {
+        stdio: "inherit",
+      });
       console.log("✅ Installation completed");
     } catch (error) {
       console.log("⚠️  Global installation failed. Using npx instead...");
@@ -222,7 +233,7 @@ async function main() {
 
     serverConfig = {
       command: "npx",
-      args: ["-y", "meta-ads-mcp"],
+      args: ["-y", pinnedPackageName],
       env: {
         META_ACCESS_TOKEN: accessToken.trim(),
       },
@@ -280,7 +291,7 @@ async function main() {
       )}`
     );
   } else {
-    console.log("   npx -y meta-ads-mcp");
+    console.log(`   npx -y ${pinnedPackageName}`);
   }
 
   console.log(

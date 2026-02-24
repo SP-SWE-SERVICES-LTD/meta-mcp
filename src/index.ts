@@ -40,7 +40,7 @@ async function main() {
     try {
       const currentToken = await auth.refreshTokenIfNeeded();
       console.error("✅ Token validation and refresh successful");
-      console.error(`🔑 Token ready: ${currentToken.substring(0, 20)}...`);
+      console.error(`🔑 Token ready: ${currentToken ? "yes" : "no"}`);
 
       // Log OAuth configuration status
       const hasOAuthConfig = !!(

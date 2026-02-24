@@ -6,6 +6,10 @@ import {
   CreateLookalikeAudienceSchema,
   EstimateAudienceSizeSchema,
 } from "../types/mcp-tools";
+import {
+  enforceMutationGuard,
+  writeMutationAuditLog,
+} from "../utils/mutation-security.js";
 
 export function setupAudienceTools(
   server: McpServer,
@@ -100,8 +104,21 @@ export function registerAudienceTools(
       customer_file_source,
       retention_days,
       rule,
+      confirm,
+      dry_run,
     }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "create_custom_audience",
+          confirm,
+          dryRun: dry_run,
+          target: account_id,
+          payload: { account_id, name, subtype, retention_days },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         const audienceData: any = {
           name,
           subtype,
@@ -117,6 +134,12 @@ export function registerAudienceTools(
           account_id,
           audienceData
         );
+        writeMutationAuditLog({
+          toolName: "create_custom_audience",
+          status: "success",
+          target: result.id,
+          payload: { account_id, name, subtype },
+        });
 
         const response = {
           success: true,
@@ -146,6 +169,13 @@ export function registerAudienceTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "create_custom_audience",
+          status: "failed",
+          target: account_id,
+          payload: { account_id, name, subtype },
+          error,
+        });
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error occurred";
         return {
@@ -172,8 +202,21 @@ export function registerAudienceTools(
       country,
       ratio,
       description,
+      confirm,
+      dry_run,
     }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "create_lookalike_audience",
+          confirm,
+          dryRun: dry_run,
+          target: account_id,
+          payload: { account_id, name, origin_audience_id, country, ratio },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         if (ratio < 0.01 || ratio > 0.2) {
           return {
             content: [
@@ -199,6 +242,12 @@ export function registerAudienceTools(
           account_id,
           audienceData
         );
+        writeMutationAuditLog({
+          toolName: "create_lookalike_audience",
+          status: "success",
+          target: result.id,
+          payload: { account_id, origin_audience_id, country, ratio },
+        });
 
         const response = {
           success: true,
@@ -230,6 +279,13 @@ export function registerAudienceTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "create_lookalike_audience",
+          status: "failed",
+          target: account_id,
+          payload: { account_id, origin_audience_id, country, ratio },
+          error,
+        });
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error occurred";
         return {

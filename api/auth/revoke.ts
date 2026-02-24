@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { UserAuthManager } from '../../src/utils/user-auth.js';
+import { authenticateRequest } from '../../src/utils/request-auth.js';
+import { logError, logWarn } from '../../src/utils/security-log.js';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -7,9 +9,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    // Authenticate user
-    const authHeader = req.headers.authorization;
-    const user = await UserAuthManager.authenticateUser(authHeader);
+    const user = await authenticateRequest({
+      authorization: req.headers.authorization,
+      cookie: req.headers.cookie,
+    });
 
     if (!user) {
       return res.status(401).json({
@@ -25,16 +28,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (tokens?.accessToken) {
       try {
         // Attempt to revoke the token with Meta
-        const revokeUrl = `https://graph.facebook.com/v23.0/me/permissions?access_token=${tokens.accessToken}`;
-        const revokeResponse = await fetch(revokeUrl, {
-          method: 'DELETE'
+        const revokeResponse = await fetch(`https://graph.facebook.com/v23.0/me/permissions`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+          }
         });
 
         if (!revokeResponse.ok) {
-          console.warn('Meta token revocation failed, but continuing with local cleanup');
+          logWarn('Meta token revocation failed, continuing with local cleanup');
         }
       } catch (error) {
-        console.warn('Meta token revocation error:', error);
+        logWarn('Meta token revocation error, continuing with local cleanup', { error });
         // Continue with local cleanup even if Meta revocation fails
       }
     }
@@ -52,7 +57,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       message: 'Tokens revoked and session deleted successfully. You have been logged out from both the MCP server and Meta.'
     });
   } catch (error) {
-    console.error('Token revocation error:', error);
+    logError('Token revocation error', { error });
     res.status(500).json({
       success: false,
       error: 'Failed to revoke tokens',

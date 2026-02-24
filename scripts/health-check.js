@@ -188,7 +188,7 @@ function printTroubleshootingTips() {
   console.log("   npx -y meta-ads-mcp");
   console.log("4. Verify your Meta access token is valid:");
   console.log(
-    '   curl -G -d "access_token=YOUR_TOKEN" "https://graph.facebook.com/v23.0/me"'
+    '   curl -H "Authorization: Bearer YOUR_TOKEN" "https://graph.facebook.com/v23.0/me"'
   );
   console.log("5. If problems persist, run: npm run setup");
 }

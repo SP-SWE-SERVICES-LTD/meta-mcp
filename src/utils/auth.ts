@@ -53,15 +53,18 @@ export class AuthManager {
 
   async validateToken(): Promise<boolean> {
     try {
-      const params = new URLSearchParams({
-        access_token: this.getAccessToken(),
-      });
+      const params = new URLSearchParams();
       const appSecretProof = this.getAppSecretProof();
       if (appSecretProof) {
         params.set("appsecret_proof", appSecretProof);
       }
       const response = await fetch(
-        `${this.getBaseUrl()}/${this.getApiVersion()}/me?${params.toString()}`
+        `${this.getBaseUrl()}/${this.getApiVersion()}/me?${params.toString()}`,
+        {
+          headers: {
+            Authorization: `Bearer ${this.getAccessToken()}`,
+          },
+        }
       );
       return response.ok;
     } catch (error) {
@@ -215,7 +218,12 @@ export class AuthManager {
     });
 
     const response = await fetch(
-      `${this.getBaseUrl()}/${this.getApiVersion()}/oauth/access_token?${params.toString()}`
+      `${this.getBaseUrl()}/${this.getApiVersion()}/oauth/access_token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      }
     );
 
     if (!response.ok) {
@@ -348,7 +356,12 @@ export class AuthManager {
         params.set("appsecret_proof", appSecretProof);
       }
       const response = await fetch(
-        `${this.getBaseUrl()}/${this.getApiVersion()}/debug_token?${params.toString()}`
+        `${this.getBaseUrl()}/${this.getApiVersion()}/debug_token`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: params.toString(),
+        }
       );
 
       if (!response.ok) {

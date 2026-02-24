@@ -10,6 +10,11 @@ import {
   type PaginationParams,
   type PaginatedResult,
 } from "./utils/pagination.js";
+import {
+  getImageDownloadLimits,
+  isAllowedImageContentType,
+  validateSafeImageUrl,
+} from "./utils/ssrf-protection.js";
 import type {
   Campaign,
   AdSet,
@@ -917,23 +922,85 @@ export class MetaApiClient {
       this.debug("Image URL:", imageUrl);
       this.debug("Image Name:", imageName);
 
-      // Download the image from the URL
+      const urlValidation = await validateSafeImageUrl(imageUrl);
+      if (!urlValidation.ok) {
+        throw new Error(`Blocked image URL: ${urlValidation.reason}`);
+      }
+
+      const { maxBytes, timeoutMs } = getImageDownloadLimits();
+      const downloadController = new AbortController();
+      const downloadTimeout = setTimeout(
+        () => downloadController.abort(),
+        timeoutMs
+      );
+
+      // Download the image from the URL with strict limits
       this.debug("Downloading image from URL...");
-      const imageResponse = await fetch(imageUrl);
+      const imageResponse = await fetch(imageUrl, {
+        signal: downloadController.signal,
+        headers: {
+          Accept: "image/*",
+        },
+      });
 
       if (!imageResponse.ok) {
+        clearTimeout(downloadTimeout);
         throw new Error(
           `Failed to download image: ${imageResponse.status} ${imageResponse.statusText}`
         );
       }
 
-      const imageBuffer = await imageResponse.arrayBuffer();
+      const contentType = imageResponse.headers.get("content-type");
+      if (!isAllowedImageContentType(contentType)) {
+        clearTimeout(downloadTimeout);
+        throw new Error(
+          `Unsupported content type for image upload: ${contentType || "unknown"}`
+        );
+      }
+
+      const contentLengthHeader = imageResponse.headers.get("content-length");
+      if (contentLengthHeader) {
+        const contentLength = Number(contentLengthHeader);
+        if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+          clearTimeout(downloadTimeout);
+          throw new Error(
+            `Image is too large. Maximum allowed size is ${maxBytes} bytes`
+          );
+        }
+      }
+
+      const responseBody = imageResponse.body as AsyncIterable<Buffer> | null;
+      if (!responseBody) {
+        clearTimeout(downloadTimeout);
+        throw new Error("Image download failed: no response body");
+      }
+
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+
+      for await (const chunk of responseBody) {
+        const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += bufferChunk.length;
+
+        if (totalBytes > maxBytes) {
+          downloadController.abort();
+          clearTimeout(downloadTimeout);
+          throw new Error(
+            `Image is too large. Maximum allowed size is ${maxBytes} bytes`
+          );
+        }
+
+        chunks.push(bufferChunk);
+      }
+      clearTimeout(downloadTimeout);
+
+      const imageBuffer = Buffer.concat(chunks, totalBytes);
       const imageBlob = new Blob([imageBuffer], {
-        type: imageResponse.headers.get("content-type") || "image/jpeg",
+        type: contentType || "image/jpeg",
       });
 
       this.debug("Image downloaded, size:", imageBuffer.byteLength, "bytes");
-      this.debug("Content type:", imageResponse.headers.get("content-type"));
+      this.debug("Content type:", contentType);
 
       // Generate filename if not provided
       const filename = imageName || `uploaded_image_${Date.now()}.jpg`;
@@ -941,20 +1008,22 @@ export class MetaApiClient {
       // Create FormData for upload
       const formData = new FormData();
       formData.append("filename", imageBlob, filename);
-      formData.append("access_token", this.auth.getAccessToken());
 
       this.debug("Uploading to Meta API...");
       this.debug(
         "Endpoint:",
-        `https://graph.facebook.com/v22.0/${formattedAccountId}/adimages`
+        `${this.auth.getBaseUrl()}/${this.auth.getApiVersion()}/${formattedAccountId}/adimages`
       );
 
       // Upload to Meta API
       const uploadResponse = await fetch(
-        `https://graph.facebook.com/v23.0/${formattedAccountId}/adimages`,
+        `${this.auth.getBaseUrl()}/${this.auth.getApiVersion()}/${formattedAccountId}/adimages`,
         {
           method: "POST",
           body: formData,
+          headers: {
+            Authorization: `Bearer ${this.auth.getAccessToken()}`,
+          },
         }
       );
 

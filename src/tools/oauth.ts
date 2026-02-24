@@ -7,6 +7,13 @@ import {
   GenerateSystemTokenSchema,
 } from "../types/mcp-tools";
 
+function maskToken(token: string): string {
+  if (!token || token.length <= 10) {
+    return "[REDACTED]";
+  }
+  return `${token.slice(0, 6)}...${token.slice(-4)}`;
+}
+
 export function setupOAuthTools(server: McpServer, authManager: AuthManager) {
   registerOAuthTools(server, authManager);
 }
@@ -76,7 +83,8 @@ export function registerOAuthTools(
           success: true,
           message: "Authorization code exchanged successfully",
           token_info: {
-            access_token: result.accessToken,
+            access_token_redacted: true,
+            access_token_preview: maskToken(result.accessToken),
             token_type: result.tokenType,
             expires_in: result.expiresIn,
             expires_at: result.expiresIn
@@ -133,7 +141,8 @@ export function registerOAuthTools(
           success: true,
           message: "Token successfully exchanged for long-lived token",
           token_info: {
-            access_token: result.accessToken,
+            access_token_redacted: true,
+            access_token_preview: maskToken(result.accessToken),
             token_type: result.tokenType,
             expires_in: result.expiresIn,
             expires_at: new Date(
@@ -195,7 +204,8 @@ export function registerOAuthTools(
           message: `System user token generated successfully`,
           system_user_id,
           token_info: {
-            access_token: result.accessToken,
+            access_token_redacted: true,
+            access_token_preview: maskToken(result.accessToken),
             token_type: result.tokenType,
             expires_in: result.expiresIn,
             expires_at: result.expiresIn

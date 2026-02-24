@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import { UserAuthManager, UserSession } from "../../src/utils/user-auth.js";
+import { logError, logWarn } from "../../src/utils/security-log.js";
 
 export default async function handler(
   req: NextApiRequest,
@@ -14,11 +15,10 @@ export default async function handler(
 
     // Check for OAuth errors
     if (error) {
-      console.error("OAuth error:", error);
+      logWarn("OAuth callback returned error", { error });
       return res.status(400).json({
         success: false,
         error: "OAuth authorization failed",
-        details: error,
       });
     }
 
@@ -44,25 +44,10 @@ export default async function handler(
 
     const oauthStateCookie = cookieMap.get("oauth_state");
 
-    console.log("Debug CSRF validation:", {
-      receivedState: state,
-      cookieState: oauthStateCookie,
-      allCookies: cookies,
-      cookieMap: Object.fromEntries(cookieMap),
-      match: oauthStateCookie === state,
-    });
-
     if (!oauthStateCookie || oauthStateCookie !== state) {
       return res.status(400).json({
         success: false,
         error: "Invalid state parameter - possible CSRF attack",
-        debug: {
-          receivedState: state,
-          cookieState: oauthStateCookie,
-          cookiesPresent: !!cookies,
-          allCookies: cookies,
-          cookieMap: Object.fromEntries(cookieMap),
-        },
       });
     }
 
@@ -79,8 +64,6 @@ export default async function handler(
       email: userInfo.email,
       name: userInfo.name,
       metaUserId: userInfo.id,
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
       tokenExpiration: tokens.expiresIn
         ? new Date(Date.now() + tokens.expiresIn * 1000)
         : undefined,
@@ -106,22 +89,15 @@ export default async function handler(
       ? `HttpOnly; Secure; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}; Path=/`
       : `HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}; Path=/`;
 
-    console.log("Setting session cookie:", {
-      sessionToken: sessionToken.substring(0, 20) + "...",
-      cookieOptions,
-      host: req.headers.host,
-      isProduction,
-    });
-
     res.setHeader("Set-Cookie", [
       `oauth_state=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/`, // Clear state cookie
       `session_token=${sessionToken}; ${cookieOptions}`, // 7 days
     ]);
 
-    // Redirect to dashboard with session token as query param as backup
-    res.redirect(302, `/api/dashboard?token=${sessionToken}`);
+    // Redirect to dashboard and rely on HttpOnly session cookie authentication
+    res.redirect(302, `/api/dashboard`);
   } catch (error) {
-    console.error("OAuth callback error:", error);
+    logError("OAuth callback error", { error });
     res.status(500).json({
       success: false,
       error: "Authentication failed",

@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { UserAuthManager } from '../../src/utils/user-auth.js';
+import { logError, logInfo } from '../../src/utils/security-log.js';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -9,8 +10,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     // Generate OAuth state for CSRF protection
     const state = await UserAuthManager.generateOAuthState();
-    
-    console.log('Generated OAuth state:', state);
+    logInfo('Generated OAuth state for login request');
     
     // Store state in a secure cookie for validation later
     const isProduction = req.headers.host?.includes('vercel.app') || req.headers.host?.includes('netlify.app');
@@ -20,7 +20,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       ? `HttpOnly; Secure; SameSite=Lax; Max-Age=600; Path=/`
       : `HttpOnly; SameSite=Lax; Max-Age=600; Path=/`;
     
-    console.log('Setting cookie with options:', cookieOptions);
+    logInfo('Setting OAuth state cookie', { isProduction, host: req.headers.host });
     
     res.setHeader('Set-Cookie', [
       `oauth_state=${state}; ${cookieOptions}`, // 10 minutes
@@ -36,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       message: 'Redirect user to this URL to begin OAuth flow'
     });
   } catch (error) {
-    console.error('OAuth login error:', error);
+    logError('OAuth login error', { error });
     res.status(500).json({
       success: false,
       error: 'Failed to generate authorization URL',

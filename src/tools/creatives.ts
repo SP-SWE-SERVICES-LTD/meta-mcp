@@ -9,6 +9,10 @@ import {
   CreativeValidationEnhancedSchema,
   UploadImageFromUrlSchema,
 } from "../types/mcp-tools";
+import {
+  enforceMutationGuard,
+  writeMutationAuditLog,
+} from "../utils/mutation-security.js";
 
 export function setupCreativeTools(
   server: McpServer,
@@ -104,8 +108,21 @@ export function registerCreativeTools(
       enhancement_features,
       attachment_style,
       caption,
+      confirm,
+      dry_run,
     }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "create_ad_creative",
+          confirm,
+          dryRun: dry_run,
+          target: account_id,
+          payload: { account_id, name, page_id, picture, image_hash, video_id, link_url },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         console.log("=== CREATE AD CREATIVE DEBUG (v23.0) ===");
         console.log("Input parameters:", {
           account_id,
@@ -304,6 +321,12 @@ export function registerCreativeTools(
           account_id,
           creativeData
         );
+        writeMutationAuditLog({
+          toolName: "create_ad_creative",
+          status: "success",
+          target: result.id,
+          payload: { account_id, name, page_id },
+        });
 
         console.log("API Response:", JSON.stringify(result, null, 2));
         console.log("================================");
@@ -348,6 +371,13 @@ export function registerCreativeTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "create_ad_creative",
+          status: "failed",
+          target: account_id,
+          payload: { account_id, name, page_id },
+          error,
+        });
         console.log("=== CREATE AD CREATIVE ERROR (v23.0) ===");
         console.log("Error object:", error);
 
@@ -1937,8 +1967,19 @@ export function registerCreativeTools(
     "upload_image_from_url",
     "Upload an image from a URL to Meta and get the image_hash for v23.0 API compliance. Downloads the image from the provided URL and uploads it to Meta's servers, returning the hash required for ad creatives.",
     UploadImageFromUrlSchema.shape,
-    async ({ account_id, image_url, image_name }) => {
+    async ({ account_id, image_url, image_name, confirm, dry_run }) => {
       try {
+        const guard = enforceMutationGuard({
+          toolName: "upload_image_from_url",
+          confirm,
+          dryRun: dry_run,
+          target: account_id,
+          payload: { account_id, image_url, image_name },
+        });
+        if (guard.response) {
+          return guard.response;
+        }
+
         // Validate account ID format
         if (!account_id.startsWith("act_")) {
           return {
@@ -1978,6 +2019,12 @@ export function registerCreativeTools(
           image_url,
           image_name
         );
+        writeMutationAuditLog({
+          toolName: "upload_image_from_url",
+          status: "success",
+          target: account_id,
+          payload: { account_id, image_name },
+        });
 
         const response = {
           success: true,
@@ -2035,6 +2082,13 @@ export function registerCreativeTools(
           ],
         };
       } catch (error) {
+        writeMutationAuditLog({
+          toolName: "upload_image_from_url",
+          status: "failed",
+          target: account_id,
+          payload: { account_id, image_name },
+          error,
+        });
         console.log("=== IMAGE UPLOAD ERROR ===");
         console.log("Error:", error);
         console.log("=========================");
